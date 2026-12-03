@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { obterParametros } from '../config/parametros';
+import { ANOS_PARAMETROS_SUPORTADOS, obterParametros } from '../config/parametros';
 import {
   calcularDecimoTerceiro,
+  calcularFerias,
+  calcularFgtsDeposito,
   calcularFolhaMensal,
+  calcularHorasExtrasEDsr,
   calcularInssProgressivo,
   calcularIrrf,
+  calcularPassesValeTransporte,
   calcularRescisao,
+  calcularSalarioProporcionalJornada,
+  calcularTicketAlimentacao,
   calcularValeTransporte,
   validarSalarioPiso,
 } from './index';
@@ -288,8 +294,15 @@ describe('INSS progressivo por faixa, IRRF com dependentes/redutor, vale-transpo
     const isento4500 = calcularIrrf(450000, 43151, 0, params2026);
     expect(isento4500.valorCentavos).toBe(0);
 
+    const isento5000 = calcularIrrf(500000, 64151, 0, params2026);
+    expect(isento5000.valorCentavos).toBe(0);
+
     const parcial6000 = calcularIrrf(600000, 64151, 0, params2026);
     expect(parcial6000.valorCentavos).toBe(38510);
+
+    const semRedutor7350 = calcularIrrf(735000, 92151, 0, params2026);
+    expect(semRedutor7350.redutorAplicadoCentavos).toBe(0);
+    expect(semRedutor7350.valorCentavos).toBeGreaterThan(0);
 
     const semDep8000 = calcularIrrf(800000, 92151, 0, params2026);
     const com2Dep8000 = calcularIrrf(800000, 92151, 2, params2026);
@@ -301,6 +314,14 @@ describe('INSS progressivo por faixa, IRRF com dependentes/redutor, vale-transpo
     const vtLimitado = calcularValeTransporte(200000, 30, true, 8500);
     expect(vtLimitado.valorCentavos).toBe(8500);
     expect(vtLimitado.limitadoAoFornecido).toBe(true);
+  });
+
+  it('aplica FGTS de 8% na CLT e 2% no contrato de aprendizagem', () => {
+    const fgtsClt = calcularFgtsDeposito(200000, 'clt', params2026);
+    const fgtsAprendiz = calcularFgtsDeposito(200000, 'aprendiz', params2026);
+
+    expect(fgtsClt.valorCentavos).toBe(16000);
+    expect(fgtsAprendiz.valorCentavos).toBe(4000);
   });
 
   it('emite aviso não bloqueante de salário abaixo do piso e permite substituição pelo piso da categoria', () => {
@@ -319,5 +340,191 @@ describe('INSS progressivo por faixa, IRRF com dependentes/redutor, vale-transpo
     expect(acimaMinimoMasAbaixoCategoria.abaixoDoPiso).toBe(true);
     expect(acimaMinimoMasAbaixoCategoria.origemPiso).toBe('categoria');
     expect(acimaMinimoMasAbaixoCategoria.pisoReferenciaCentavos).toBe(210000);
+  });
+});
+
+describe('Aprendiz por horas, Horas Extras CLT, Férias, Passes VT e Ticket PAT', () => {
+  it('calcula salário mínimo-hora proporcional do aprendiz em 20h e 30h semanais (2026)', () => {
+    const jornada20h = calcularSalarioProporcionalJornada('20h', params2026);
+    expect(jornada20h.horasMensais).toBe(100);
+    expect(jornada20h.salarioProporcionalCentavos).toBe(73682);
+
+    const jornada30h = calcularSalarioProporcionalJornada('30h', params2026);
+    expect(jornada30h.horasMensais).toBe(150);
+    expect(jornada30h.salarioProporcionalCentavos).toBe(110523);
+  });
+
+  it('calcula horas extras 50%, 100% e reflexo no DSR e alerta quando aprendiz', () => {
+    const he = calcularHorasExtrasEDsr({
+      salarioBaseCentavos: 220000,
+      divisorHoras: 220,
+      horasExtras50: 10,
+      horasExtras100: 5,
+      diasUteisMes: 25,
+      domingosFeriadosMes: 5,
+    });
+    expect(he.valorHoraCentavos).toBe(1000);
+    expect(he.valorHe50Centavos).toBe(15000);
+    expect(he.valorHe100Centavos).toBe(10000);
+    expect(he.valorDsrCentavos).toBe(5000);
+
+    const folhaAprendizComHe = calcularFolhaMensal({
+      dataAdmissao: '02/03/2026',
+      salarioBaseCentavos: 73682,
+      tipoContrato: 'aprendiz',
+      jornada: '20h',
+      horasExtras50: 2,
+      parametros: params2026,
+    });
+    expect(folhaAprendizComHe.avisos.some((a) => a.codigo === 'APRENDIZ_HORA_EXTRA')).toBe(true);
+  });
+
+  it('calcula férias com 1/3 constitucional, abono pecuniário isento e adiantamento de 13º', () => {
+    const ferias30 = calcularFerias({
+      dataAdmissao: '02/03/2025',
+      salarioBaseCentavos: 240000,
+      diasFerias: 30,
+      dependentes: 1,
+      parametros: params2026,
+    });
+    expect(ferias30.valido).toBe(true);
+    expect(ferias30.totalBrutoCentavos).toBe(320000);
+
+    const feriasComAbono = calcularFerias({
+      dataAdmissao: '02/03/2025',
+      salarioBaseCentavos: 300000,
+      diasFerias: 20,
+      venderAbonoPecuniario: true,
+      adiantarPrimeiraParcela13: true,
+      parametros: params2026,
+    });
+    expect(feriasComAbono.valido).toBe(true);
+    expect(feriasComAbono.linhasProventos.some((l) => l.id === 'abono-pecuniario')).toBe(true);
+    expect(feriasComAbono.linhasProventos.some((l) => l.id === 'adiantamento-13-ferias')).toBe(true);
+  });
+
+  it('calcula passes mensais de vale-transporte e ticket PAT com teto de 20%', () => {
+    const passes = calcularPassesValeTransporte({
+      tarifaCentavos: 400,
+      passesPorDia: 2,
+      diasUteisMes: 22,
+    });
+    expect(passes.totalPassesMes).toBe(44);
+    expect(passes.valorTotalRecargaCentavos).toBe(17600);
+
+    const ticket = calcularTicketAlimentacao({
+      ativado: true,
+      valorDiarioCentavos: 2500,
+      diasUteisMes: 22,
+      percentualDescontoPat: 25,
+    });
+    expect(ticket.creditoTotalCentavos).toBe(55000);
+    expect(ticket.limitadoAoTetoPat).toBe(true);
+    expect(ticket.percentualAplicado).toBe(20);
+    expect(ticket.descontoTrabalhadorCentavos).toBe(11000);
+    expect(ticket.custoEmpresaCentavos).toBe(44000);
+  });
+
+  it('valida piso proporcional para Jovem Aprendiz (20h -> R$ 736,82 sem falso aviso) e aplica tabela 2025', () => {
+    const resPiso = validarSalarioPiso({
+      salarioBaseCentavos: 73682,
+      tipoContrato: 'aprendiz',
+      jornada: '20h',
+      parametros: params2026,
+    });
+    expect(resPiso.abaixoDoPiso).toBe(false);
+    expect(resPiso.aviso).toBeNull();
+
+    const params2025 = obterParametros(2025);
+    expect(params2025.salarioMinimoCentavos).toBe(151800);
+    const folha2025 = calcularFolhaMensal({
+      dataAdmissao: '02/03/2025',
+      salarioBaseCentavos: 151800,
+      dependentes: 0,
+      valeTransporteAtivo: false,
+      parametros: params2025,
+    });
+    expect(folha2025.valido).toBe(true);
+    const linhaInss = folha2025.linhasDescontos.find((d) => d.id === 'desconto-inss');
+    expect(linhaInss?.valorCentavos).toBe(11385);
+  });
+
+  it('calcula adicional noturno e escolhe o maior adicional entre insalubridade e periculosidade (CLT art. 193 §2º)', () => {
+    const folha = calcularFolhaMensal({
+      dataAdmissao: '02/03/2025',
+      salarioBaseCentavos: 220000,
+      jornada: '44h',
+      horasNoturnas: 14,
+      adicionalInsalubridadePercentual: 20,
+      adicionalPericulosidade: true,
+      parametros: params2026,
+    });
+    expect(folha.valido).toBe(true);
+    expect(folha.linhasProventos.some((l) => l.id === 'adicional-noturno')).toBe(true);
+    // Periculosidade (30% de 2200 = 660,00) > Insalubridade (20% de 1621 = 324,20)
+    expect(folha.linhasProventos.some((l) => l.id === 'adicional-periculosidade')).toBe(true);
+    expect(folha.linhasProventos.some((l) => l.id === 'adicional-insalubridade')).toBe(false);
+    expect(
+      folha.avisos.some((a) => a.codigo === 'NAO_ACUMULA_INSALUBRIDADE_PERICULOSIDADE')
+    ).toBe(true);
+  });
+
+  it('ajusta férias conforme faltas injustificadas (CLT art. 130) e estima passes de VT na rescisão', () => {
+    const feriasComFaltas = calcularFerias({
+      dataAdmissao: '02/03/2025',
+      salarioBaseCentavos: 240000,
+      diasFerias: 30,
+      faltasInjustificadas: 10,
+      parametros: params2026,
+    });
+    expect(feriasComFaltas.valido).toBe(true);
+    expect(feriasComFaltas.avisos.some((a) => a.codigo === 'FERIAS_REDUZIDAS_POR_FALTAS')).toBe(
+      true
+    );
+    // 24 dias de R$ 2.400 = R$ 1.920 + 1/3 (R$ 640) = R$ 2.560
+    expect(feriasComFaltas.totalBrutoCentavos).toBe(256000);
+
+    const feriasPerdidas = calcularFerias({
+      dataAdmissao: '02/03/2025',
+      salarioBaseCentavos: 240000,
+      diasFerias: 30,
+      faltasInjustificadas: 35,
+      parametros: params2026,
+    });
+    expect(feriasPerdidas.valido).toBe(false);
+
+    const rescisaoComVtPasses = calcularRescisao({
+      dataAdmissao: '01/03/2025',
+      dataSaida: '15/11/2026',
+      salarioBaseCentavos: 200000,
+      modalidade: 'sem_justa_causa',
+      valeTransporteAtivo: true,
+      vtTarifaCentavos: 400,
+      vtPassesPorDia: 2,
+      vtDiasUteisMes: 22,
+      parametros: params2026,
+    });
+    expect(rescisaoComVtPasses.valido).toBe(true);
+    expect(
+      rescisaoComVtPasses.linhasBeneficios?.some((l) => l.id === 'beneficio-vt-rescisao')
+    ).toBe(true);
+  });
+
+  it('suporta anos de parâmetros de 2025 até 2029 (usando 2026 como referência provisória futura)', () => {
+    expect([...ANOS_PARAMETROS_SUPORTADOS]).toEqual([2025, 2026, 2027, 2028, 2029]);
+    for (const ano of [2027, 2028, 2029]) {
+      const paramsFuturo = obterParametros(ano);
+      expect(paramsFuturo.ano).toBe(ano);
+      expect(paramsFuturo.tabelaProvisoria).toBe(true);
+      const res = calcularFolhaMensal({
+        dataAdmissao: '02/03/2026',
+        salarioBaseCentavos: 200000,
+        dependentes: 0,
+        valeTransporteAtivo: false,
+        parametros: paramsFuturo,
+      });
+      expect(res.valido).toBe(true);
+      expect(res.anoParametros).toBe(ano);
+    }
   });
 });

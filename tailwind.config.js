@@ -1,26 +1,28 @@
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
-  darkMode: ['selector', '[data-theme="dark"]'],
   theme: {
     extend: {
       colors: {
-        azul: {
-          DEFAULT: '#002893',
-          vivo: '#0F3DC2',
-          escuro: '#001B66',
-          profundo: '#050C24',
-          claro: '#E6EEFC',
+        // Nova paleta oficial: Principal #414A37 | Secundária #99744A | Detalhes #DBC2A6
+        olive: {
+          DEFAULT: '#414A37',
+          hover: '#343C2B',
+          deep: '#2B3224',
+          soft: '#EEF1EA',
         },
-        laranja: {
-          DEFAULT: '#FD701C',
-          hover: '#E55F0E',
-          vivo: '#FF8533',
-          suave: '#FFF2EA',
-          borda: '#FDBA8C',
+        bronze: {
+          DEFAULT: '#99744A',
+          hover: '#7D5E3A',
+          deep: '#61482B',
+          soft: '#F5EFE6',
         },
-        branco: '#FFFFFF',
-        tinta: '#08122E',
+        sand: {
+          DEFAULT: '#DBC2A6',
+          soft: '#F4ECE1',
+          tint: '#FAF6F0',
+        },
+        // Tokens semânticos unificados
         bg: 'var(--bg-page)',
         surface: 'var(--bg-surface)',
         'surface-subtle': 'var(--bg-surface-subtle)',
@@ -34,6 +36,8 @@ export default {
         'fg-subtle': 'var(--text-muted)',
         brand: 'var(--brand-primary)',
         'brand-hover': 'var(--brand-hover)',
+        secondary: 'var(--brand-secondary)',
+        accent: 'var(--brand-accent)',
         status: {
           success: 'var(--status-success)',
           'success-bg': 'var(--status-success-bg)',
@@ -44,7 +48,7 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['"Bricolage Grotesque"', 'system-ui', '-apple-system', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', 'system-ui', '-apple-system', 'sans-serif'],
         display: ['"Bricolage Grotesque"', 'system-ui', '-apple-system', 'sans-serif'],
         mono: [
           '"IBM Plex Mono"',
@@ -65,7 +69,7 @@ export default {
         '2xl': ['36px', { lineHeight: '42px' }],
       },
       maxWidth: {
-        layout: '1240px',
+        layout: '1280px',
       },
     },
   },

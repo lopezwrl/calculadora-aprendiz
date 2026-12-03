@@ -45,6 +45,8 @@ export interface RedutorIrrfMensal {
 export interface ParametrosAno {
   ano: number;
   dataConferencia: string;
+  /** True para anos futuros que usam a tabela vigente mais recente como referência provisória */
+  tabelaProvisoria?: boolean;
   /** Salário mínimo nacional em centavos */
   salarioMinimoCentavos: number;
   fonteSalarioMinimo: string;
@@ -85,55 +87,71 @@ export interface ParametrosAno {
 
 export const DATA_ULTIMA_CONFERENCIA = '24/11/2026';
 export const ANO_VIGENTE = 2026;
+export const ANOS_PARAMETROS_SUPORTADOS = [2025, 2026, 2027, 2028, 2029] as const;
+
+const PARAMETROS_2026: ParametrosAno = {
+  ano: 2026,
+  dataConferencia: DATA_ULTIMA_CONFERENCIA,
+  // Decreto nº 12.797/2025 (vigência a partir de 01/01/2026): R$ 1.621,00
+  salarioMinimoCentavos: 162100,
+  fonteSalarioMinimo: 'Decreto Federal nº 12.797/2025, vigente desde 01/01/2026',
+  // Piauí adota o salário mínimo nacional para a iniciativa privada geral (sem piso regional LC 103/2000)
+  pisoEstadualPiauiCentavos: 162100,
+  fontePisoEstadualPiaui:
+    'Ausência de lei complementar estadual de piso regional privado no Piauí (aplica-se o mínimo nacional ou CCT local)',
+  // Portaria Interministerial MPS/MF nº 13/2026 (vigência a partir de 01/01/2026): teto R$ 8.475,55
+  tetoInssCentavos: 847555,
+  faixasInss: [
+    { ateCentavos: 162100, aliquota: 0.075 },
+    { ateCentavos: 290284, aliquota: 0.09 },
+    { ateCentavos: 435427, aliquota: 0.12 },
+    { ateCentavos: 847555, aliquota: 0.14 },
+  ],
+  fonteInss: 'Portaria Interministerial MPS/MF nº 13/2026, Anexo II',
+  // Lei nº 15.191/2025 e Lei nº 15.270/2025 (Receita Federal, exercício 2026)
+  faixasIrrf: [
+    { ateCentavos: 242880, aliquota: 0, parcelaDeduzirCentavos: 0 },
+    { ateCentavos: 282665, aliquota: 0.075, parcelaDeduzirCentavos: 18216 },
+    { ateCentavos: 375105, aliquota: 0.15, parcelaDeduzirCentavos: 39416 },
+    { ateCentavos: 466468, aliquota: 0.225, parcelaDeduzirCentavos: 67549 },
+    { ateCentavos: Number.POSITIVE_INFINITY, aliquota: 0.275, parcelaDeduzirCentavos: 90873 },
+  ],
+  // Lei nº 9.250/1995 c/c Lei nº 15.191/2025: R$ 189,59 por dependente e desconto simplificado de R$ 607,20
+  deducaoDependenteCentavos: 18959,
+  descontoSimplificadoIrrfCentavos: 60720,
+  // Lei nº 15.270/2025: isenção prática até R$ 5.000,00 (redutor até R$ 312,89) e redução gradual até R$ 7.350,00
+  redutorIrrf: {
+    limiteIsencaoTotalCentavos: 500000,
+    reducaoMaximaIsencaoCentavos: 31289,
+    limiteReducaoParcialCentavos: 735000,
+    constanteFormulaCentavos: 97862,
+    coeficienteFormula: 0.133145,
+    normaLegal: 'Lei nº 15.270/2025 (tabela de redução mensal do IRRF a partir de 01/01/2026)',
+  },
+  fonteIrrf: 'Lei nº 15.191/2025 e Lei nº 15.270/2025 (Receita Federal do Brasil)',
+  aliquotaFgtsClt: 0.08,
+  aliquotaFgtsAprendiz: 0.02,
+  multaFgtsSemJustaCausa: 0.4,
+  multaFgtsAcordo: 0.2,
+  limiteValeTransporte: 0.06,
+  fonteFgts: 'Lei nº 8.036/1990, arts. 15 e 18; CLT, art. 484 A; Lei nº 10.097/2000, art. 15, § 7º',
+};
+
+function criarParametrosProvisorios(ano: number, base: ParametrosAno): ParametrosAno {
+  return {
+    ...base,
+    ano,
+    tabelaProvisoria: true,
+    fonteSalarioMinimo: `Referência provisória baseada em ${base.ano} (atualizar após decreto do salário mínimo de ${ano})`,
+    fonteInss: `Referência provisória baseada em ${base.ano} (atualizar após portaria MPS/MF de ${ano})`,
+  };
+}
 
 export const PARAMETROS_POR_ANO: Record<number, ParametrosAno> = {
-  2026: {
-    ano: 2026,
-    dataConferencia: DATA_ULTIMA_CONFERENCIA,
-    // Decreto nº 12.797/2025 (vigência a partir de 01/01/2026): R$ 1.621,00
-    salarioMinimoCentavos: 162100,
-    fonteSalarioMinimo: 'Decreto Federal nº 12.797/2025, vigente desde 01/01/2026',
-    // Piauí adota o salário mínimo nacional para a iniciativa privada geral (sem piso regional LC 103/2000)
-    pisoEstadualPiauiCentavos: 162100,
-    fontePisoEstadualPiaui:
-      'Ausência de lei complementar estadual de piso regional privado no Piauí (aplica-se o mínimo nacional ou CCT local)',
-    // Portaria Interministerial MPS/MF nº 13/2026 (vigência a partir de 01/01/2026): teto R$ 8.475,55
-    tetoInssCentavos: 847555,
-    faixasInss: [
-      { ateCentavos: 162100, aliquota: 0.075 },
-      { ateCentavos: 290284, aliquota: 0.09 },
-      { ateCentavos: 435427, aliquota: 0.12 },
-      { ateCentavos: 847555, aliquota: 0.14 },
-    ],
-    fonteInss: 'Portaria Interministerial MPS/MF nº 13/2026, Anexo II',
-    // Lei nº 15.191/2025 e Lei nº 15.270/2025 (Receita Federal, exercício 2026)
-    faixasIrrf: [
-      { ateCentavos: 242880, aliquota: 0, parcelaDeduzirCentavos: 0 },
-      { ateCentavos: 282665, aliquota: 0.075, parcelaDeduzirCentavos: 18216 },
-      { ateCentavos: 375105, aliquota: 0.15, parcelaDeduzirCentavos: 39416 },
-      { ateCentavos: 466468, aliquota: 0.225, parcelaDeduzirCentavos: 67549 },
-      { ateCentavos: Number.POSITIVE_INFINITY, aliquota: 0.275, parcelaDeduzirCentavos: 90873 },
-    ],
-    // Lei nº 9.250/1995 c/c Lei nº 15.191/2025: R$ 189,59 por dependente e desconto simplificado de R$ 607,20
-    deducaoDependenteCentavos: 18959,
-    descontoSimplificadoIrrfCentavos: 60720,
-    // Lei nº 15.270/2025: isenção prática até R$ 5.000,00 (redutor até R$ 312,89) e redução gradual até R$ 7.350,00
-    redutorIrrf: {
-      limiteIsencaoTotalCentavos: 500000,
-      reducaoMaximaIsencaoCentavos: 31289,
-      limiteReducaoParcialCentavos: 735000,
-      constanteFormulaCentavos: 97862,
-      coeficienteFormula: 0.133145,
-      normaLegal: 'Lei nº 15.270/2025 (tabela de redução mensal do IRRF a partir de 01/01/2026)',
-    },
-    fonteIrrf: 'Lei nº 15.191/2025 e Lei nº 15.270/2025 (Receita Federal do Brasil)',
-    aliquotaFgtsClt: 0.08,
-    aliquotaFgtsAprendiz: 0.02,
-    multaFgtsSemJustaCausa: 0.4,
-    multaFgtsAcordo: 0.2,
-    limiteValeTransporte: 0.06,
-    fonteFgts: 'Lei nº 8.036/1990, arts. 15 e 18; CLT, art. 484 A; Lei nº 10.097/2000, art. 15, § 7º',
-  },
+  2029: criarParametrosProvisorios(2029, PARAMETROS_2026),
+  2028: criarParametrosProvisorios(2028, PARAMETROS_2026),
+  2027: criarParametrosProvisorios(2027, PARAMETROS_2026),
+  2026: PARAMETROS_2026,
   2025: {
     ano: 2025,
     dataConferencia: DATA_ULTIMA_CONFERENCIA,

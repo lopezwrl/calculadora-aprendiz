@@ -1,6 +1,8 @@
-export type ModoCalculo = 'folha' | 'decimo_terceiro' | 'rescisao';
+export type ModoCalculo = 'folha' | 'decimo_terceiro' | 'ferias' | 'rescisao';
 
 export type TipoContrato = 'clt' | 'aprendiz';
+
+export type JornadaSemanal = '44h' | '40h' | '36h' | '30h' | '24h' | '20h';
 
 export type ModalidadeRescisao =
   | 'sem_justa_causa'
@@ -17,7 +19,7 @@ export interface OutroDescontoItem {
 export interface LinhaResultado {
   id: string;
   rotulo: string;
-  natureza: 'provento' | 'desconto' | 'encargo' | 'parcela';
+  natureza: 'provento' | 'desconto' | 'encargo' | 'parcela' | 'beneficio';
   baseCentavos: number;
   aliquotaTexto?: string;
   formula: string;
@@ -45,6 +47,7 @@ export interface ResultadoCalculo {
   linhasProventos: LinhaResultado[];
   linhasDescontos: LinhaResultado[];
   linhasEncargos: LinhaResultado[];
+  linhasBeneficios?: LinhaResultado[];
   parcelasDecimoTerceiro?: LinhaResultado[];
   avisos: AvisoCalculo[];
 }

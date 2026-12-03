@@ -16,7 +16,8 @@ export default defineConfig({
       output: {
         manualChunks: {
           react: ['react', 'react-dom', 'framer-motion'],
-          pdf: ['pdfjs-dist', 'jspdf'],
+          pdf: ['pdfjs-dist'],
+          'export-pdf': ['jspdf'],
           ocr: ['tesseract.js'],
         },
       },

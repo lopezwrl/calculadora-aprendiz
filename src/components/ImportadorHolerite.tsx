@@ -1,19 +1,18 @@
 import { useRef, useState } from 'react';
-import { motion, useReducedMotion } from 'framer-motion';
-import { Camera, Edit3, FileUp } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { Camera, CheckCircle2, Edit3, FileSpreadsheet, FileUp } from 'lucide-react';
 import { parseMoedaParaCentavos, TipoContrato } from '../calc';
-import {
-  ChaveCampoHolerite,
-  conferirExtracaoHolerite,
-  ErroImportacaoHolerite,
+import type { ChaveCampoHolerite } from '../import/dicionario';
+import type { NivelConfianca } from '../import/extrairCampos';
+import type {
   EtapaProcessamentoHolerite,
-  inferirTipoContratoDoCargo,
-  NivelConfianca,
-  processarArquivoHolerite,
   ResultadoProcessamentoHolerite,
 } from '../import';
+import { conferirExtracaoHolerite, inferirTipoContratoDoCargo } from '../import/conferir';
+import { ErroImportacaoHolerite } from '../import/erros';
 
 export interface DadosAplicadosHolerite {
+  competencia?: string;
   nome?: string;
   dataAdmissao?: string;
   tipoContrato?: TipoContrato;
@@ -60,20 +59,20 @@ const CAMPOS_PRINCIPAIS_REVISAO: ChaveCampoHolerite[] = [
 function EtiquetaConfianca({ nivel }: { nivel: NivelConfianca }) {
   if (nivel === 'alta') {
     return (
-      <span className="rounded-md border border-status-success bg-status-success-bg px-2.5 py-0.5 text-xs font-bold text-status-success">
+      <span className="rounded-md border border-status-success/40 bg-status-success-bg px-2.5 py-0.5 text-xs font-bold text-status-success">
         Alta
       </span>
     );
   }
   if (nivel === 'media') {
     return (
-      <span className="rounded-md border border-border-strong bg-surface-subtle px-2.5 py-0.5 text-xs font-bold text-fg">
+      <span className="rounded-md border border-bronze/50 bg-sand-soft px-2.5 py-0.5 text-xs font-bold text-fg">
         Média
       </span>
     );
   }
   return (
-    <span className="rounded-md border border-laranja bg-status-warning-bg px-2.5 py-0.5 text-xs font-bold text-status-warning">
+    <span className="rounded-md border border-status-warning/50 bg-status-warning-bg px-2.5 py-0.5 text-xs font-bold text-status-warning">
       Baixa
     </span>
   );
@@ -83,9 +82,10 @@ export function ImportadorHolerite({
   onAplicarDados,
   onPreencherManualmente,
 }: ImportadorHoleriteProps) {
-  const prefereMenosMovimento = useReducedMotion();
+  const prefereMenosMovimento = Boolean(useReducedMotion());
   const inputArquivoRef = useRef<HTMLInputElement | null>(null);
   const inputCameraRef = useRef<HTMLInputElement | null>(null);
+  const tarefaImportacaoIdRef = useRef(0);
 
   const [arrastando, setArrastando] = useState(false);
   const [etapaAtual, setEtapaAtual] = useState<EtapaProcessamentoHolerite | null>(null);
@@ -111,15 +111,30 @@ export function ImportadorHolerite({
     if (inputCameraRef.current) inputCameraRef.current.value = '';
   };
 
+  const cancelarLeituraAtual = () => {
+    tarefaImportacaoIdRef.current += 1;
+    setEtapaAtual(null);
+    if (inputArquivoRef.current) inputArquivoRef.current.value = '';
+    if (inputCameraRef.current) inputCameraRef.current.value = '';
+  };
+
   const iniciarProcessamento = async (arquivo: File, senhaOpcional?: string) => {
+    const idAtual = ++tarefaImportacaoIdRef.current;
     setErroMensagem(null);
     setAvisoConfirmacaoPendente(false);
+    setEtapaAtual('Lendo arquivo');
 
     try {
+      const { processarArquivoHolerite } = await import('../import');
       const res = await processarArquivoHolerite(arquivo, {
         senhaPdf: senhaOpcional,
-        onEtapa: (etapa) => setEtapaAtual(etapa),
+        onEtapa: (etapa) => {
+          if (tarefaImportacaoIdRef.current === idAtual) {
+            setEtapaAtual(etapa);
+          }
+        },
       });
+      if (tarefaImportacaoIdRef.current !== idAtual) return;
       setEtapaAtual(null);
       setArquivoAguardandoSenha(null);
       setSenhaPdf('');
@@ -127,6 +142,7 @@ export function ImportadorHolerite({
       setConfirmadosBaixa({});
       setResultadoRevisao(res);
     } catch (erro: unknown) {
+      if (tarefaImportacaoIdRef.current !== idAtual) return;
       setEtapaAtual(null);
       if (erro instanceof ErroImportacaoHolerite) {
         if (erro.codigo === 'PDF_PROTEGIDO_SENHA' || erro.codigo === 'SENHA_PDF_INCORRETA') {
@@ -148,7 +164,7 @@ export function ImportadorHolerite({
     }
   };
 
-  const aoSoltarArquivo = (e: React.DragEvent<HTMLDivElement>) => {
+  const aoSoltarArquivo = (e: React.DragEvent<HTMLElement>) => {
     e.preventDefault();
     setArrastando(false);
     const arq = e.dataTransfer.files?.[0];
@@ -215,6 +231,7 @@ export function ImportadorHolerite({
 
       const cargoFinal = obterValorCampo('cargo');
       const dadosAplicados: DadosAplicadosHolerite = {
+        competencia: obterValorCampo('competencia').trim() || undefined,
         nome: obterValorCampo('nomeFuncionario').trim() || undefined,
         dataAdmissao: obterValorCampo('dataAdmissao').trim() || undefined,
         tipoContrato: cargoFinal ? inferirTipoContratoDoCargo(cargoFinal) : undefined,
@@ -236,14 +253,14 @@ export function ImportadorHolerite({
         aria-labelledby="titulo-revisao-holerite"
         className="cartao-identidade mb-6 overflow-hidden"
       >
-        <div className="h-2 w-full bg-laranja" aria-hidden="true" />
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-azul px-5 py-4 text-branco">
+        <div className="faixa-paleta" aria-hidden="true" />
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-olive px-5 py-4 text-white">
           <div>
             <h3 id="titulo-revisao-holerite" className="font-display text-base font-extrabold">
               Revisão do holerite importado
             </h3>
-            <p className="mt-0.5 text-xs text-azul-claro">
-              Confira ou edite os valores detectados antes de aplicar ao cálculo.
+            <p className="mt-0.5 text-xs text-sand">
+              Confira ou edite os campos antes de calcular Folha, 13º, Férias e Rescisão.
               {resultadoRevisao.totalPaginas && resultadoRevisao.totalPaginas > 1
                 ? ` Página lida: ${resultadoRevisao.paginaSelecionada} de ${resultadoRevisao.totalPaginas}.`
                 : ''}
@@ -254,7 +271,7 @@ export function ImportadorHolerite({
             <button
               type="button"
               onClick={() => setMostrarMiniatura((v) => !v)}
-              className="rounded-xl border-2 border-tinta bg-branco px-3.5 py-1.5 text-xs font-extrabold text-tinta"
+              className="cursor-pointer rounded-lg border border-sand bg-sand px-3 py-1.5 text-xs font-extrabold text-fg hover:bg-sand-soft"
             >
               {mostrarMiniatura ? 'Ocultar pré-visualização' : 'Mostrar pré-visualização'}
             </button>
@@ -263,14 +280,14 @@ export function ImportadorHolerite({
 
         <div className="p-5">
           {mostrarMiniatura && resultadoRevisao.miniaturaDataUrl && (
-            <div className="mb-4 flex items-center gap-4 rounded-xl border-2 border-border bg-surface-subtle p-3.5">
+            <div className="mb-4 flex flex-wrap items-center gap-4 rounded-xl border border-border bg-surface-subtle p-3.5">
               <img
                 src={resultadoRevisao.miniaturaDataUrl}
                 alt="Miniatura temporária do holerite"
                 className="max-h-24 rounded-lg border border-border object-contain"
               />
-              <p className="text-xs font-medium text-fg-muted">
-                Pré-visualização local temporária. O arquivo e o texto são descartados da memória
+              <p className="min-w-0 flex-1 text-xs font-medium text-fg-muted">
+                Leitura 100% local no navegador. O arquivo e o texto são descartados da memória
                 assim que você aplicar ou descartar esta revisão.
               </p>
             </div>
@@ -280,7 +297,7 @@ export function ImportadorHolerite({
             <div
               role="alert"
               aria-live="polite"
-              className="mb-4 rounded-xl border-2 border-laranja bg-status-warning-bg p-4"
+              className="mb-4 rounded-xl border border-status-warning/50 bg-status-warning-bg p-4"
             >
               <p className="text-xs font-extrabold text-status-warning">
                 Conferência cruzada identificou divergências
@@ -297,16 +314,16 @@ export function ImportadorHolerite({
             <div
               role="alert"
               aria-live="assertive"
-              className="mb-4 rounded-xl border-2 border-status-error bg-status-error-bg p-3 text-xs font-bold text-status-error"
+              className="mb-4 rounded-xl border border-status-error bg-status-error-bg p-3 text-xs font-bold text-status-error"
             >
-              Confirme ou edite os campos com confiança Baixa antes de aplicar ao formulário.
+              Confirme ou edite os campos com confiança Baixa antes de aplicar ao cálculo.
             </div>
           )}
 
-          <div className="overflow-x-auto rounded-xl border-2 border-border">
-            <table className="w-full min-w-[560px] border-collapse text-left text-sm">
+          <div className="overflow-x-auto rounded-xl border border-border">
+            <table className="w-full min-w-[540px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b-2 border-border bg-surface-subtle text-xs font-extrabold text-fg">
+                <tr className="border-b border-border bg-surface-subtle text-xs font-extrabold text-fg">
                   <th className="px-3.5 py-2.5">Campo</th>
                   <th className="px-3.5 py-2.5">Valor detectado</th>
                   <th className="px-3.5 py-2.5">Confiança</th>
@@ -348,11 +365,11 @@ export function ImportadorHolerite({
                             onChange={(e) =>
                               setEdicoes((ant) => ({ ...ant, [campo.chave]: e.target.value }))
                             }
-                            className="campo-tactile tabular-nums !h-9 max-w-[175px] !px-2.5 !text-sm"
+                            className="campo-tactile tabular-nums !min-h-[36px] max-w-[175px] !px-2.5 !text-sm"
                           />
                           {!campo.encontrado && edicoes[campo.chave] === undefined && (
                             <span className="shrink-0 text-xs font-medium text-fg-subtle">
-                              Não encontrado
+                              Ausente
                             </span>
                           )}
                         </div>
@@ -372,7 +389,7 @@ export function ImportadorHolerite({
                                       [campo.chave]: e.target.checked,
                                     }))
                                   }
-                                  className="h-4 w-4 accent-azul"
+                                  className="h-4 w-4 accent-olive"
                                 />
                                 <span>Confirmar</span>
                               </label>
@@ -399,16 +416,17 @@ export function ImportadorHolerite({
             <button
               type="button"
               onClick={limparMemoriaRevisao}
-              className="btn-superficie-tactile text-sm"
+              className="btn-superficie text-sm"
             >
               Descartar
             </button>
             <button
               type="button"
               onClick={aplicarAoFormulario}
-              className="btn-laranja-tactile text-sm"
+              className="btn-principal text-sm"
             >
-              Aplicar ao formulário
+              <CheckCircle2 className="h-4 w-4 text-sand" aria-hidden="true" />
+              <span>Aplicar e calcular tudo</span>
             </button>
           </div>
         </div>
@@ -425,14 +443,14 @@ export function ImportadorHolerite({
       }}
       onDragLeave={() => setArrastando(false)}
       onDrop={aoSoltarArquivo}
-      whileHover={prefereMenosMovimento ? undefined : { y: -2 }}
-      animate={arrastando && !prefereMenosMovimento ? { scale: 1.01 } : { scale: 1 }}
-      className={`cartao-identidade mb-6 overflow-hidden transition-colors duration-150 ${
-        arrastando ? '!border-laranja bg-surface-warm' : ''
+      animate={arrastando && !prefereMenosMovimento ? { scale: 1.008 } : { scale: 1 }}
+      transition={{ duration: 0.16 }}
+      className={`cartao-identidade no-print overflow-hidden transition-all duration-150 ${
+        arrastando ? '!border-2 !border-olive bg-sand-tint ring-4 ring-sand/60' : ''
       }`}
     >
-      <div className="faixa-tricolor" aria-hidden="true" />
-      <div className="p-5 sm:p-6">
+      <div className="faixa-paleta" aria-hidden="true" />
+      <div className="p-4 sm:p-5">
         <input
           ref={inputArquivoRef}
           type="file"
@@ -451,22 +469,36 @@ export function ImportadorHolerite({
           className="sr-only"
         />
 
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h3
-              id="titulo-importar-holerite"
-              className="font-display text-base font-extrabold text-fg sm:text-lg"
+        <div className="flex flex-col gap-3.5 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex min-w-0 items-start gap-3">
+            <motion.div
+              animate={
+                arrastando && !prefereMenosMovimento
+                  ? { y: [-2, -6, -2], scale: 1.06 }
+                  : { y: 0, scale: 1 }
+              }
+              transition={{ duration: 0.9, repeat: arrastando ? Infinity : 0, ease: 'easeInOut' }}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-sand bg-surface-subtle text-olive"
             >
-              Tem o holerite?
-            </h3>
-            <p className="mt-1 text-xs font-medium text-fg-muted">
-              Importe seu PDF, JPG ou PNG (até 10 MB) para preencher automaticamente ou digite
-              abaixo.
-            </p>
+              <FileSpreadsheet className="h-5 w-5" aria-hidden="true" />
+            </motion.div>
+            <div className="min-w-0">
+              <h2
+                id="titulo-importar-holerite"
+                className="font-display text-sm font-extrabold text-fg sm:text-base"
+              >
+                Importar folha de pagamento
+              </h2>
+              <p className="mt-0.5 text-xs text-fg-muted">
+                {arrastando
+                  ? 'Solte o arquivo aqui para ler os valores automaticamente.'
+                  : 'Arraste seu holerite em PDF ou imagem aqui, ou clique para escolher o arquivo (até 10 MB).'}
+              </p>
+            </div>
           </div>
 
           {!etapaAtual && (
-            <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
               <label
                 htmlFor="input-upload-holerite"
                 tabIndex={0}
@@ -476,9 +508,9 @@ export function ImportadorHolerite({
                     inputArquivoRef.current?.click();
                   }
                 }}
-                className="btn-azul-tactile text-xs sm:text-sm"
+                className="btn-principal !min-h-[40px] !px-3.5 !py-1.5 text-xs"
               >
-                <FileUp className="h-4 w-4 shrink-0 text-laranja" aria-hidden="true" />
+                <FileUp className="h-4 w-4 shrink-0 text-sand" aria-hidden="true" />
                 <span>Selecionar holerite</span>
               </label>
 
@@ -491,46 +523,69 @@ export function ImportadorHolerite({
                     inputCameraRef.current?.click();
                   }
                 }}
-                className="btn-superficie-tactile text-xs sm:hidden"
+                className="btn-secundario !min-h-[40px] !px-3 !py-1.5 text-xs sm:hidden"
               >
-                <Camera className="h-4 w-4 shrink-0 text-brand" aria-hidden="true" />
+                <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Câmera</span>
               </label>
 
               <button
                 type="button"
                 onClick={onPreencherManualmente}
-                className="btn-superficie-tactile text-xs sm:text-sm"
+                className="btn-superficie !min-h-[40px] !px-3.5 !py-1.5 text-xs"
               >
-                <Edit3 className="h-4 w-4 shrink-0 text-laranja" aria-hidden="true" />
+                <Edit3 className="h-3.5 w-3.5 shrink-0 text-bronze" aria-hidden="true" />
                 <span>Preencher manualmente</span>
               </button>
             </div>
           )}
         </div>
 
-        {etapaAtual && (
-          <div role="status" aria-live="polite" className="mt-4 border-t-2 border-border pt-3.5">
-            <div className="flex items-center justify-between text-xs font-extrabold text-fg">
-              <span>{etapaAtual}</span>
-              <span className="tabular-nums">
-                {ETAPAS_LEITURA.indexOf(etapaAtual) + 1}/{ETAPAS_LEITURA.length}
-              </span>
-            </div>
-            <div className="mt-2 h-2.5 w-full overflow-hidden rounded-full border border-border-strong bg-surface-subtle">
-              <motion.div
-                className="h-full bg-laranja"
-                initial={false}
-                animate={{
-                  width: `${((ETAPAS_LEITURA.indexOf(etapaAtual) + 1) / ETAPAS_LEITURA.length) * 100}%`,
-                }}
-              />
-            </div>
-          </div>
-        )}
+        <AnimatePresence>
+          {etapaAtual && (
+            <motion.div
+              initial={prefereMenosMovimento ? false : { opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              role="status"
+              aria-live="polite"
+              className="mt-4 space-y-3 border-t border-border pt-3.5"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold text-fg">
+                <span>{etapaAtual}...</span>
+                <div className="flex items-center gap-3">
+                  <span className="tabular-nums text-bronze">
+                    {ETAPAS_LEITURA.indexOf(etapaAtual) + 1}/{ETAPAS_LEITURA.length}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={cancelarLeituraAtual}
+                    className="cursor-pointer rounded-md border border-border px-2 py-0.5 text-[11px] font-bold text-fg-muted hover:border-status-error hover:text-status-error"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+              <div className="h-2 w-full overflow-hidden rounded-full bg-sand-soft">
+                <motion.div
+                  className="h-full rounded-full bg-olive"
+                  initial={false}
+                  animate={{
+                    width: `${((ETAPAS_LEITURA.indexOf(etapaAtual) + 1) / ETAPAS_LEITURA.length) * 100}%`,
+                  }}
+                />
+              </div>
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <div className="skeleton-shimmer h-10 rounded-lg" />
+                <div className="skeleton-shimmer h-10 rounded-lg" />
+                <div className="skeleton-shimmer h-10 rounded-lg" />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {arquivoAguardandoSenha && (
-          <div className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border-2 border-border bg-surface-subtle p-3.5">
+          <div className="mt-4 flex flex-wrap items-end gap-3 rounded-xl border border-border bg-surface-subtle p-3.5">
             <div className="min-w-[200px] flex-1">
               <label htmlFor="senha-pdf-input" className="block text-xs font-bold text-fg">
                 Senha do PDF protegido
@@ -547,7 +602,7 @@ export function ImportadorHolerite({
             <button
               type="button"
               onClick={() => void iniciarProcessamento(arquivoAguardandoSenha, senhaPdf)}
-              className="btn-azul-tactile text-xs"
+              className="btn-principal text-xs"
             >
               Desbloquear PDF
             </button>
@@ -558,7 +613,7 @@ export function ImportadorHolerite({
           <div
             role="alert"
             aria-live="assertive"
-            className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-status-error bg-status-error-bg px-4 py-3 text-xs font-bold text-status-error"
+            className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-status-error/50 bg-status-error-bg px-4 py-3 text-xs font-bold text-status-error"
           >
             <span>{erroMensagem}</span>
             <button
@@ -567,7 +622,7 @@ export function ImportadorHolerite({
                 setErroMensagem(null);
                 onPreencherManualmente();
               }}
-              className="rounded-lg border border-status-error bg-surface px-2.5 py-1 font-extrabold text-status-error underline"
+              className="cursor-pointer rounded-lg border border-status-error bg-surface px-2.5 py-1 font-extrabold text-status-error underline"
             >
               Preencher manualmente
             </button>

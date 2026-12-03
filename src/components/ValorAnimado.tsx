@@ -18,8 +18,8 @@ export function ValorAnimado({
   className = '',
 }: ValorAnimadoProps) {
   const prefereMenosMovimento = useReducedMotion();
-  const [exibido, setExibido] = useState<number>(prefereMenosMovimento ? centavos : 0);
-  const anteriorRef = useRef<number>(prefereMenosMovimento ? centavos : 0);
+  const [exibido, setExibido] = useState<number>(centavos);
+  const anteriorRef = useRef<number>(centavos);
 
   useEffect(() => {
     if (prefereMenosMovimento) {

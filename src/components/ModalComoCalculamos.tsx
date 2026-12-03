@@ -5,11 +5,12 @@ import { formatarCentavos, formatarPercentual } from '../calc';
 
 interface ModalComoCalculamosProps {
   aberto: boolean;
+  ano?: number;
   onFechar: () => void;
 }
 
-export function ModalComoCalculamos({ aberto, onFechar }: ModalComoCalculamosProps) {
-  const parametros = obterParametros();
+export function ModalComoCalculamos({ aberto, ano, onFechar }: ModalComoCalculamosProps) {
+  const parametros = obterParametros(ano);
 
   useEffect(() => {
     if (!aberto) return;
@@ -24,27 +25,28 @@ export function ModalComoCalculamos({ aberto, onFechar }: ModalComoCalculamosPro
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-azul-profundo/80 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-olive-deep/75 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="titulo-como-calculamos"
     >
-      <div className="max-h-[88vh] w-full max-w-2xl overflow-y-auto rounded border-2 border-azul bg-surface">
-        <div className="flex items-start justify-between gap-4 border-b border-border bg-azul px-6 py-4 text-branco">
+      <div className="max-h-[88dvh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-bronze bg-surface shadow-2xl">
+        <div className="sticky top-0 z-10 flex items-start justify-between gap-4 border-b border-olive-deep bg-olive px-6 py-4 text-white">
           <div>
-            <h2 id="titulo-como-calculamos" className="text-lg font-bold text-branco">
-              Critérios e fórmulas de cálculo
+            <h2 id="titulo-como-calculamos" className="font-display text-lg font-extrabold text-white">
+              Critérios e fórmulas da CLT e Aprendizagem
             </h2>
-            <p className="mt-0.5 text-xs text-branco/75">
-              Apuração em centavos inteiros conforme legislação trabalhista e previdenciária de{' '}
-              {parametros.ano}.
+            <p className="mt-0.5 text-xs text-sand">
+              Apuração em centavos inteiros conforme legislação trabalhista e tributária de{' '}
+              {parametros.ano}
+              {parametros.tabelaProvisoria ? ' (base provisória de 2026)' : ''}.
             </p>
           </div>
           <button
             type="button"
             onClick={onFechar}
             aria-label="Fechar critérios de cálculo"
-            className="cursor-pointer rounded border border-branco/30 p-1.5 text-branco hover:border-branco"
+            className="cursor-pointer rounded-lg border border-sand/40 p-1.5 text-sand hover:border-sand hover:text-white"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -52,40 +54,54 @@ export function ModalComoCalculamos({ aberto, onFechar }: ModalComoCalculamosPro
 
         <div className="divide-y divide-border px-6 text-sm leading-relaxed text-fg-muted">
           <section className="py-4">
-            <h3 className="text-sm font-bold text-fg">Saldo de salário e aviso prévio</h3>
+            <h3 className="font-display text-sm font-extrabold text-fg">
+              Horas CLT, Aprendizagem e Horas Extras
+            </h3>
             <p className="mt-1.5">
-              O saldo de salário considera o divisor comercial de 30 dias multiplicado pelos dias
-              trabalhados no mês do desligamento, limitados a 30. O aviso prévio indenizado aplica a
-              Lei nº 12.506/2011: 30 dias mais 3 dias por ano completo na empresa, até 90 dias,
-              projetando o contrato para avos de férias e 13º salário.
+              O divisor mensal acompanha a jornada semanal (44h = 220h/mês, 30h = 150h/mês, 20h =
+              100h/mês). Para contratos de aprendizagem (Lei nº 10.097/2000 e art. 428 § 2º da CLT),
+              garante-se ao menos o salário mínimo-hora ({formatarCentavos(parametros.salarioMinimoCentavos)} ÷
+              220h) multiplicado pelas horas mensais, com FGTS patronal de 2% e vedação a horas extras
+              (art. 432 CLT). Horas extras de CLT somam +50% (dias úteis) ou +100% (domingos/feriados)
+              mais reflexo no DSR (Súmula 172 do TST).
             </p>
           </section>
 
           <section className="py-4">
-            <h3 className="text-sm font-bold text-fg">Décimo terceiro e férias</h3>
+            <h3 className="font-display text-sm font-extrabold text-fg">
+              Férias, Abono Pecuniário e 13º Salário
+            </h3>
             <p className="mt-1.5">
-              Cada mês com 15 dias ou mais trabalhados computa 1/12 avo. No 13º anual, a 1ª parcela
-              (até 30/11) paga metade do bruto sem descontos e a 2ª parcela (até 20/12) retém INSS e
-              IRRF sobre o total. Férias indenizadas na rescisão somam 1/3 constitucional sem
-              incidência de INSS ou IRRF.
+              Nas férias gozadas, soma-se 1/3 constitucional com incidência separada de INSS e IRRF.
+              Ao vender 1/3 das férias (abono pecuniário de até 10 dias, art. 143 CLT) ou adiantar a
+              1ª parcela do 13º, esses valores não sofrem desconto de INSS nem IRRF no recebimento. No
+              13º anual, cada mês com 15 dias ou mais vale 1/12 avo.
             </p>
           </section>
 
           <section className="py-4">
-            <h3 className="text-sm font-bold text-fg">INSS progressivo ({parametros.ano})</h3>
+            <h3 className="font-display text-sm font-extrabold text-fg">
+              INSS progressivo ({parametros.ano}) e IRRF (Lei nº 15.270/2025)
+            </h3>
             <p className="mt-1.5">
-              Apurado por faixas progressivas até o teto de{' '}
-              <span className="tabular-nums font-semibold text-fg">
+              O INSS aplica alíquotas progressivas por faixa até o teto de{' '}
+              <span className="tabular-nums font-bold text-fg">
                 {formatarCentavos(parametros.tetoInssCentavos)}
               </span>
-              . No caso real de salário R$ 712,00 com Base INSS de R$ 710,00 no holerite, 7,5% gera
-              R$ 53,25 (líquido R$ 658,75), diferença de R$ 0,15 em relação a 7,5% sobre R$ 712,00
-              (R$ 53,40).
+              . O IRRF utiliza a maior dedução entre as legais (INSS +{' '}
+              <span className="tabular-nums font-semibold">
+                {formatarCentavos(parametros.deducaoDependenteCentavos)}
+              </span>{' '}
+              por dependente) e o desconto simplificado ({' '}
+              <span className="tabular-nums font-semibold">
+                {formatarCentavos(parametros.descontoSimplificadoIrrfCentavos)}
+              </span>
+              ), aplicando o redutor mensal de isenção até R$ 5.000,00.
             </p>
-            <div className="mt-3 grid grid-cols-2 divide-x divide-border rounded border border-border bg-surface-subtle text-xs sm:grid-cols-4">
+            <div className="mt-3 grid grid-cols-2 divide-x divide-border rounded-xl border border-border bg-surface-subtle text-xs sm:grid-cols-4">
               {parametros.faixasInss.map((f, idx) => (
                 <div key={f.ateCentavos} className="p-2.5">
-                  <span className="block font-bold text-fg">
+                  <span className="block font-extrabold text-fg">
                     {formatarPercentual(f.aliquota)} (Faixa {idx + 1})
                   </span>
                   <span className="tabular-nums text-fg-muted">
@@ -97,39 +113,25 @@ export function ModalComoCalculamos({ aberto, onFechar }: ModalComoCalculamosPro
           </section>
 
           <section className="py-4">
-            <h3 className="text-sm font-bold text-fg">IRRF, FGTS, piso salarial e vale-transporte</h3>
+            <h3 className="font-display text-sm font-extrabold text-fg">
+              Vale-Transporte (Passes/mês) e Ticket / Alimentação (PAT)
+            </h3>
             <p className="mt-1.5">
-              O IRRF adota a maior dedução entre as legais (INSS mais{' '}
-              <span className="tabular-nums">
-                {formatarCentavos(parametros.deducaoDependenteCentavos)}
-              </span>{' '}
-              por dependente) e o desconto simplificado ({' '}
-              <span className="tabular-nums">
-                {formatarCentavos(parametros.descontoSimplificadoIrrfCentavos)}
-              </span>
-              ), aplicando em seguida o redutor mensal. O FGTS (8% CLT, 2% aprendiz) é encargo
-              patronal e nunca desconta do líquido. O vale-transporte limita-se a 6% do salário
-              proporcional ou ao benefício fornecido.
+              <strong>Vale-transporte:</strong> calcula a quantidade total de passes no mês (passes
+              por dia × dias úteis × tarifa) e limita o desconto do trabalhador a 6% do salário
+              proporcional (ou ao valor total fornecido, se menor).
             </p>
             <p className="mt-2">
-              Quando o salário informado está abaixo do salário mínimo vigente de {parametros.ano} (
-              <span className="tabular-nums">
-                {formatarCentavos(parametros.salarioMinimoCentavos)}
-              </span>
-              ) ou do piso da categoria informado, a calculadora emite alerta informativo: em
-              contratos de jornada reduzida ou aprendizagem, confirme a proporcionalidade por hora.
-              Estimativa para fins informativos. Confirme os valores com o RH ou assessoria
-              jurídica.
+              <strong>Ticket (VR/VA):</strong> benefício ligado ao Programa de Alimentação do
+              Trabalhador (PAT, Lei nº 6.321/1976). Não integra o salário (art. 457 § 2º CLT), logo
+              não incide INSS nem FGTS, e o desconto máximo permitido em folha é de{' '}
+              <strong>20% do valor total do benefício</strong> concedido no mês.
             </p>
           </section>
         </div>
 
         <div className="flex justify-end border-t border-border bg-surface-subtle px-6 py-3.5">
-          <button
-            type="button"
-            onClick={onFechar}
-            className="cursor-pointer rounded bg-azul px-4 py-2 text-xs font-bold text-branco hover:bg-azul-escuro"
-          >
+          <button type="button" onClick={onFechar} className="btn-principal !min-h-[38px] text-xs">
             Fechar
           </button>
         </div>

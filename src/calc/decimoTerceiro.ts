@@ -4,6 +4,7 @@ import { formatarCentavos } from './moeda';
 import { calcularFgtsDeposito, calcularInssProgressivo, calcularIrrf } from './tributos';
 import {
   AvisoCalculo,
+  JornadaSemanal,
   LinhaResultado,
   OutroDescontoItem,
   ResultadoCalculo,
@@ -20,6 +21,7 @@ export interface DecimoTerceiroInput {
   /** Caso exista ajuste específico na base do INSS do 13º; por padrão utiliza o próprio bruto proporcional do 13º. */
   baseInssCentavos?: number;
   tipoContrato?: TipoContrato;
+  jornada?: JornadaSemanal | string;
   dependentes?: number;
   outrosDescontos?: OutroDescontoItem[];
   pisoCategoriaCentavos?: number;
@@ -98,6 +100,8 @@ export function calcularDecimoTerceiro(input: DecimoTerceiroInput): ResultadoCal
   const checkPiso = validarSalarioPiso({
     salarioBaseCentavos: salarioBase,
     pisoCategoriaCentavos: input.pisoCategoriaCentavos,
+    tipoContrato: input.tipoContrato,
+    jornada: input.jornada,
     parametros,
   });
   if (checkPiso.aviso) {

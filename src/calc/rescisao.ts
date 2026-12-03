@@ -14,10 +14,12 @@ import {
   calcularFgtsDeposito,
   calcularInssProgressivo,
   calcularIrrf,
+  calcularPassesValeTransporte,
   calcularValeTransporte,
 } from './tributos';
 import {
   AvisoCalculo,
+  JornadaSemanal,
   LinhaResultado,
   ModalidadeRescisao,
   OutroDescontoItem,
@@ -34,8 +36,12 @@ export interface RescisaoInput {
   salarioBaseCentavos: number;
   baseInssCentavos?: number;
   tipoContrato?: TipoContrato;
+  jornada?: JornadaSemanal | string;
   valeTransporteAtivo?: boolean;
   valorValeTransporteMensalCentavos?: number;
+  vtTarifaCentavos?: number;
+  vtPassesPorDia?: number;
+  vtDiasUteisMes?: number;
   dependentes?: number;
   outrosDescontos?: OutroDescontoItem[];
   pisoCategoriaCentavos?: number;
@@ -122,6 +128,8 @@ export function calcularRescisao(input: RescisaoInput): ResultadoCalculo {
   const checkPiso = validarSalarioPiso({
     salarioBaseCentavos: salarioBase,
     pisoCategoriaCentavos: input.pisoCategoriaCentavos,
+    tipoContrato,
+    jornada: input.jornada,
     parametros,
   });
   if (checkPiso.aviso) {
@@ -131,6 +139,7 @@ export function calcularRescisao(input: RescisaoInput): ResultadoCalculo {
   const linhasProventos: LinhaResultado[] = [];
   const linhasDescontos: LinhaResultado[] = [];
   const linhasEncargos: LinhaResultado[] = [];
+  const linhasBeneficios: LinhaResultado[] = [];
 
   // 1. Saldo de salário (limitado a 30 dias comerciais)
   const saldoSalarioCentavos = Math.round((salarioBase * diasTrabalhadosMesSaida) / 30);
@@ -458,11 +467,33 @@ export function calcularRescisao(input: RescisaoInput): ResultadoCalculo {
     });
   }
 
+  const diasUteisProporcionaisRescisao =
+    input.vtDiasUteisMes && input.vtDiasUteisMes > 0
+      ? Math.max(1, Math.round((diasTrabalhadosMesSaida / 30) * input.vtDiasUteisMes))
+      : 0;
+
+  const passesVtRescisao =
+    input.valeTransporteAtivo &&
+    (input.vtTarifaCentavos ?? 0) > 0 &&
+    (input.vtPassesPorDia ?? 0) > 0 &&
+    diasUteisProporcionaisRescisao > 0
+      ? calcularPassesValeTransporte({
+          tarifaCentavos: input.vtTarifaCentavos!,
+          passesPorDia: input.vtPassesPorDia!,
+          diasUteisMes: diasUteisProporcionaisRescisao,
+        })
+      : null;
+
+  const valorVtFornecidoRescisao =
+    passesVtRescisao && passesVtRescisao.valorTotalRecargaCentavos > 0
+      ? passesVtRescisao.valorTotalRecargaCentavos
+      : input.valorValeTransporteMensalCentavos ?? 0;
+
   const vt = calcularValeTransporte(
     salarioBase,
     diasTrabalhadosMesSaida,
     Boolean(input.valeTransporteAtivo),
-    input.valorValeTransporteMensalCentavos ?? 0,
+    valorVtFornecidoRescisao,
     parametros.limiteValeTransporte
   );
   if (vt.valorCentavos > 0) {
@@ -474,7 +505,20 @@ export function calcularRescisao(input: RescisaoInput): ResultadoCalculo {
       aliquotaTexto: vt.aliquotaTexto,
       formula: vt.formulaLegivel,
       valorCentavos: vt.valorCentavos,
-      passos: vt.passos,
+      passos: passesVtRescisao ? [...passesVtRescisao.passos, ...vt.passos] : vt.passos,
+    });
+  }
+
+  if (input.valeTransporteAtivo && passesVtRescisao && valorVtFornecidoRescisao > 0) {
+    const subsidio = Math.max(0, valorVtFornecidoRescisao - vt.valorCentavos);
+    linhasBeneficios.push({
+      id: 'beneficio-vt-rescisao',
+      rotulo: `Vale-transporte até a saída (${passesVtRescisao.totalPassesMes} passes)`,
+      natureza: 'beneficio',
+      baseCentavos: valorVtFornecidoRescisao,
+      formula: `${passesVtRescisao.formulaLegivel} · empresa custeia ${formatarCentavos(subsidio)}`,
+      valorCentavos: valorVtFornecidoRescisao,
+      passos: passesVtRescisao.passos,
     });
   }
 
@@ -525,6 +569,7 @@ export function calcularRescisao(input: RescisaoInput): ResultadoCalculo {
     linhasProventos,
     linhasDescontos,
     linhasEncargos,
+    linhasBeneficios,
     avisos,
   };
 }

@@ -1,11 +1,14 @@
 import { ParametrosAno } from '../config/parametros';
+import { HORAS_MENSAIS_POR_JORNADA } from './horas';
 import { formatarCentavos } from './moeda';
 import { calcularInssProgressivo } from './tributos';
-import { AvisoCalculo, TipoContrato } from './types';
+import { AvisoCalculo, JornadaSemanal, TipoContrato } from './types';
 
 export interface ValidacaoPisoInput {
   salarioBaseCentavos: number;
   pisoCategoriaCentavos?: number;
+  tipoContrato?: TipoContrato;
+  jornada?: JornadaSemanal | string;
   parametros: ParametrosAno;
 }
 
@@ -19,30 +22,42 @@ export interface ValidacaoPisoResultado {
 /**
  * Verifica se o salário base é inferior ao salário mínimo nacional, ao piso estadual do Piauí
  * ou ao piso da categoria (convenção coletiva, que substitui o piso legal quando informado).
+ * Para contrato de aprendizagem, compara proporcionalmente às horas mensais da jornada.
  * Nunca bloqueia o cálculo.
  */
 export function validarSalarioPiso(input: ValidacaoPisoInput): ValidacaoPisoResultado {
-  const { salarioBaseCentavos, pisoCategoriaCentavos, parametros } = input;
+  const { salarioBaseCentavos, pisoCategoriaCentavos, tipoContrato, jornada, parametros } = input;
 
-  let pisoReferenciaCentavos: number;
+  let pisoBaseIntegralCentavos: number;
   let origemPiso: 'categoria' | 'estadual_piaui' | 'minimo_nacional';
   let descricaoPiso: string;
 
   if (pisoCategoriaCentavos && pisoCategoriaCentavos > 0) {
-    pisoReferenciaCentavos = Math.round(pisoCategoriaCentavos);
+    pisoBaseIntegralCentavos = Math.round(pisoCategoriaCentavos);
     origemPiso = 'categoria';
-    descricaoPiso = `piso da categoria informado (${formatarCentavos(pisoReferenciaCentavos)})`;
+    descricaoPiso = `piso da categoria informado (${formatarCentavos(pisoBaseIntegralCentavos)})`;
   } else if (parametros.pisoEstadualPiauiCentavos > parametros.salarioMinimoCentavos) {
-    pisoReferenciaCentavos = parametros.pisoEstadualPiauiCentavos;
+    pisoBaseIntegralCentavos = parametros.pisoEstadualPiauiCentavos;
     origemPiso = 'estadual_piaui';
-    descricaoPiso = `piso estadual configurado do Piauí (${formatarCentavos(pisoReferenciaCentavos)})`;
+    descricaoPiso = `piso estadual configurado do Piauí (${formatarCentavos(pisoBaseIntegralCentavos)})`;
   } else {
-    pisoReferenciaCentavos = parametros.salarioMinimoCentavos;
+    pisoBaseIntegralCentavos = parametros.salarioMinimoCentavos;
     origemPiso = 'minimo_nacional';
-    descricaoPiso = `salário mínimo vigente de ${parametros.ano} (${formatarCentavos(pisoReferenciaCentavos)})`;
+    descricaoPiso = `salário mínimo vigente de ${parametros.ano} (${formatarCentavos(pisoBaseIntegralCentavos)})`;
   }
 
+  const horasMensais =
+    HORAS_MENSAIS_POR_JORNADA[(jornada ?? '44h') as JornadaSemanal] ?? 220;
+  const pisoReferenciaCentavos =
+    tipoContrato === 'aprendiz' && horasMensais < 220
+      ? Math.round((pisoBaseIntegralCentavos * horasMensais) / 220)
+      : pisoBaseIntegralCentavos;
+
   if (salarioBaseCentavos > 0 && salarioBaseCentavos < pisoReferenciaCentavos) {
+    const detalheAprendiz =
+      tipoContrato === 'aprendiz' && horasMensais < 220
+        ? `proporcional para ${horasMensais}h/mês (${formatarCentavos(pisoReferenciaCentavos)})`
+        : descricaoPiso;
     return {
       abaixoDoPiso: true,
       pisoReferenciaCentavos,
@@ -51,7 +66,7 @@ export function validarSalarioPiso(input: ValidacaoPisoInput): ValidacaoPisoResu
         codigo: 'SALARIO_ABAIXO_DO_PISO',
         nivel: 'aviso',
         titulo: 'Salário base abaixo do piso de referência',
-        mensagem: `O salário informado (${formatarCentavos(salarioBaseCentavos)}) está abaixo do ${descricaoPiso}. Em contratos de jornada reduzida ou aprendizagem, confirme a proporcionalidade por hora.`,
+        mensagem: `O salário informado (${formatarCentavos(salarioBaseCentavos)}) está abaixo do ${detalheAprendiz}. Confirme a carga horária contratada.`,
       },
     };
   }

@@ -50,6 +50,19 @@ export function validarArquivoEntrada(arquivo: File | null | undefined): void {
     nome.endsWith('.jpeg') ||
     nome.endsWith('.png');
 
+  const ehHeic =
+    tipo === 'image/heic' ||
+    tipo === 'image/heif' ||
+    nome.endsWith('.heic') ||
+    nome.endsWith('.heif');
+
+  if (ehHeic) {
+    throw new ErroImportacaoHolerite(
+      'FORMATO_NAO_SUPORTADO',
+      'Fotos HEIC do iPhone não são lidas diretamente. Envie um print da tela ou salve em PDF/JPG.'
+    );
+  }
+
   if (!ehPdf && !ehImagem) {
     throw new ErroImportacaoHolerite(
       'FORMATO_NAO_SUPORTADO',

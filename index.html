@@ -2,34 +2,18 @@
 <html lang="pt-BR">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta
       http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self' blob: data:; object-src 'none'; base-uri 'self'; form-action 'self';"
     />
     <meta
       name="description"
-      content="Calculadora trabalhista CLT e Aprendiz para trabalhadores e profissionais de RH em Teresina, Piauí. Folha mensal, décimo terceiro e rescisão contratual."
+      content="Calculadora trabalhista CLT e Aprendiz. Simule folha mensal, horas extras, décimo terceiro, férias, rescisão, vale-transporte e ticket com importação local de holerite."
     />
-    <meta name="theme-color" content="#002893" />
+    <meta name="theme-color" content="#414A37" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <title>Calculadora CLT &amp; Aprendiz · Teresina, PI</title>
-    <script>
-      (function () {
-        try {
-          var salvo = localStorage.getItem('clt-teresina-tema');
-          var tema =
-            salvo === 'light' || salvo === 'dark'
-              ? salvo
-              : window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches
-                ? 'dark'
-                : 'light';
-          document.documentElement.setAttribute('data-theme', tema);
-        } catch (e) {
-          document.documentElement.setAttribute('data-theme', 'light');
-        }
-      })();
-    </script>
+    <title>Calculadora CLT · Teresina, PI</title>
   </head>
   <body>
     <div id="root"></div>

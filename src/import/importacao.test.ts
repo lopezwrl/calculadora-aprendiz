@@ -166,6 +166,11 @@ describe('Conferência cruzada e entradas inválidas', () => {
     });
     expect(() => validarArquivoEntrada(formatoInvalido)).toThrowError(ErroImportacaoHolerite);
 
+    const fotoIphoneHeic = new File(['heicdata'], 'holerite.heic', {
+      type: 'image/heic',
+    });
+    expect(() => validarArquivoEntrada(fotoIphoneHeic)).toThrowError(/HEIC/i);
+
     // PDF sem camada de campos trabalhistas
     const textoPdfVazio = reconstruirLinhasDeItensPdf([
       { texto: 'Comunicado interno de feriado municipal', x: 40, y: 700, largura: 220 },

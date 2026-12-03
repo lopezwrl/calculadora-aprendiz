@@ -328,3 +328,117 @@ export function calcularFgtsDeposito(
     ],
   };
 }
+
+export interface PassesValeTransporteInput {
+  tarifaCentavos: number;
+  passesPorDia: number;
+  diasUteisMes: number;
+}
+
+export interface ResultadoPassesValeTransporte {
+  totalPassesMes: number;
+  valorTotalRecargaCentavos: number;
+  formulaLegivel: string;
+  passos: string[];
+}
+
+/**
+ * Calcula a quantidade total de passagens no mês e o valor de recarga necessário.
+ */
+export function calcularPassesValeTransporte(
+  input: PassesValeTransporteInput
+): ResultadoPassesValeTransporte {
+  const tarifa = Math.max(0, Math.round(input.tarifaCentavos || 0));
+  const passesDia = Math.max(0, Math.floor(input.passesPorDia || 0));
+  const dias = Math.max(0, Math.floor(input.diasUteisMes || 0));
+  const totalPassesMes = passesDia * dias;
+  const valorTotalRecargaCentavos = totalPassesMes * tarifa;
+
+  return {
+    totalPassesMes,
+    valorTotalRecargaCentavos,
+    formulaLegivel: `${totalPassesMes} passes (${passesDia}/dia × ${dias} dias) × ${formatarCentavos(tarifa)}`,
+    passos: [
+      `Passagens no mês: ${passesDia} por dia × ${dias} dias úteis = ${totalPassesMes} passes.`,
+      `Valor total da recarga pela empresa: ${totalPassesMes} × ${formatarCentavos(tarifa)} = ${formatarCentavos(valorTotalRecargaCentavos)}.`,
+    ],
+  };
+}
+
+export interface TicketAlimentacaoInput {
+  ativado: boolean;
+  valorDiarioCentavos: number;
+  diasUteisMes: number;
+  /** Percentual de coparticipação descontado sobre o benefício (teto PAT: 20%) */
+  percentualDescontoPat?: number;
+}
+
+export interface ResultadoTicketAlimentacao {
+  creditoTotalCentavos: number;
+  tetoPatCentavos: number;
+  descontoTrabalhadorCentavos: number;
+  custoEmpresaCentavos: number;
+  percentualAplicado: number;
+  limitadoAoTetoPat: boolean;
+  formulaLegivel: string;
+  passos: string[];
+}
+
+/**
+ * Calcula o Ticket / Vale-Refeição ou Vale-Alimentação pelo PAT (Lei nº 6.321/1976 e Decreto nº 10.854/2021).
+ * O desconto do trabalhador é limitado legalmente a 20% do valor total concedido, e o benefício não integra salário (art. 457 § 2º da CLT).
+ */
+export function calcularTicketAlimentacao(
+  input: TicketAlimentacaoInput
+): ResultadoTicketAlimentacao {
+  if (!input.ativado || input.valorDiarioCentavos <= 0 || input.diasUteisMes <= 0) {
+    return {
+      creditoTotalCentavos: 0,
+      tetoPatCentavos: 0,
+      descontoTrabalhadorCentavos: 0,
+      custoEmpresaCentavos: 0,
+      percentualAplicado: 0,
+      limitadoAoTetoPat: false,
+      formulaLegivel: 'Ticket não ativado',
+      passos: ['Vale-refeição / alimentação desativado.'],
+    };
+  }
+
+  const valorDiario = Math.max(0, Math.round(input.valorDiarioCentavos));
+  const dias = Math.min(31, Math.max(1, Math.floor(input.diasUteisMes)));
+  const creditoTotalCentavos = valorDiario * dias;
+  const tetoPatCentavos = Math.round(creditoTotalCentavos * 0.2);
+
+  const pctInformado = Math.max(0, Number(input.percentualDescontoPat ?? 0));
+  const limitadoAoTetoPat = pctInformado > 20;
+  const percentualAplicado = Math.min(20, pctInformado);
+  const descontoBruto = Math.round((creditoTotalCentavos * percentualAplicado) / 100);
+  const descontoTrabalhadorCentavos = Math.min(tetoPatCentavos, descontoBruto);
+  const custoEmpresaCentavos = Math.max(0, creditoTotalCentavos - descontoTrabalhadorCentavos);
+
+  const passos: string[] = [
+    `Crédito mensal no cartão (PAT): ${formatarCentavos(valorDiario)} × ${dias} dias úteis = ${formatarCentavos(creditoTotalCentavos)}.`,
+    `Teto legal de coparticipação pelo PAT (20%): ${formatarCentavos(tetoPatCentavos)}.`,
+  ];
+
+  if (descontoTrabalhadorCentavos > 0) {
+    passos.push(
+      `Desconto em folha (${percentualAplicado}% sobre o ticket): ${formatarCentavos(descontoTrabalhadorCentavos)}. Custo líquido da empresa: ${formatarCentavos(custoEmpresaCentavos)}.`
+    );
+  } else {
+    passos.push('Sem desconto em folha configurado: 100% subsidiado pela empresa.');
+  }
+
+  passos.push('Benefício não salarial (art. 457 § 2º da CLT): não incide INSS nem FGTS.');
+
+  return {
+    creditoTotalCentavos,
+    tetoPatCentavos,
+    descontoTrabalhadorCentavos,
+    custoEmpresaCentavos,
+    percentualAplicado,
+    limitadoAoTetoPat,
+    formulaLegivel: `${dias} dias × ${formatarCentavos(valorDiario)} (desc. ${percentualAplicado}%)`,
+    passos,
+  };
+}
